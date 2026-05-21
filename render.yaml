@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: ai-text-detector
+    runtime: python
+    buildCommand: pip install -r server/requirements.txt
+    startCommand: python server/app.py
