@@ -16,16 +16,30 @@ app = Flask(
 CORS(app)
 
 # -----------------------------
-# Load GPT-2 Model
+# Global Variables
 # -----------------------------
 
-model_id = "gpt2"
+tokenizer = None
+model = None
 
-tokenizer = GPT2TokenizerFast.from_pretrained(model_id)
+# -----------------------------
+# Load Model Function
+# -----------------------------
 
-model = GPT2LMHeadModel.from_pretrained(model_id)
+def load_model():
 
-model.eval()
+    global tokenizer
+    global model
+
+    if tokenizer is None or model is None:
+
+        model_id = "gpt2"
+
+        tokenizer = GPT2TokenizerFast.from_pretrained(model_id)
+
+        model = GPT2LMHeadModel.from_pretrained(model_id)
+
+        model.eval()
 
 # -----------------------------
 # Home Route
@@ -41,6 +55,8 @@ def home():
 # -----------------------------
 
 def calculate_perplexity(text):
+
+    load_model()
 
     encodings = tokenizer(
         text,
@@ -83,10 +99,6 @@ def analyze():
             }), 400
 
         perplexity = calculate_perplexity(text)
-
-        # -----------------------------
-        # Detection Logic
-        # -----------------------------
 
         if perplexity < 40:
 
