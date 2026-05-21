@@ -1,11 +1,7 @@
 from flask import Flask, render_template, request, jsonify
 from flask_cors import CORS
-
-from transformers import GPT2LMHeadModel, GPT2TokenizerFast
-
-import torch
-import math
 import os
+import re
 
 app = Flask(
     __name__,
@@ -14,32 +10,6 @@ app = Flask(
 )
 
 CORS(app)
-
-# -----------------------------
-# Global Variables
-# -----------------------------
-
-tokenizer = None
-model = None
-
-# -----------------------------
-# Load Model Function
-# -----------------------------
-
-def load_model():
-
-    global tokenizer
-    global model
-
-    if tokenizer is None or model is None:
-
-        model_id = "gpt2"
-
-        tokenizer = GPT2TokenizerFast.from_pretrained(model_id)
-
-        model = GPT2LMHeadModel.from_pretrained(model_id)
-
-        model.eval()
 
 # -----------------------------
 # Home Route
@@ -51,34 +21,63 @@ def home():
     return render_template("index.html")
 
 # -----------------------------
-# Calculate Perplexity
+# AI Detection Logic
 # -----------------------------
 
-def calculate_perplexity(text):
+def detect_ai_text(text):
 
-    load_model()
+    words = text.split()
 
-    encodings = tokenizer(
-        text,
-        return_tensors="pt",
-        truncation=True,
-        max_length=1024
-    )
+    sentences = re.split(r'[.!?]+', text)
 
-    input_ids = encodings.input_ids
+    avg_sentence_length = len(words) / max(len(sentences), 1)
 
-    with torch.no_grad():
+    unique_words = len(set(words))
 
-        outputs = model(
-            input_ids,
-            labels=input_ids
-        )
+    lexical_diversity = unique_words / max(len(words), 1)
 
-        loss = outputs.loss
+    ai_score = 0
 
-    perplexity = math.exp(loss.item())
+    # Long structured sentences
+    if avg_sentence_length > 18:
+        ai_score += 35
 
-    return perplexity
+    # Repetitive vocabulary
+    if lexical_diversity < 0.55:
+        ai_score += 30
+
+    # AI-like keywords
+    ai_keywords = [
+
+        "furthermore",
+        "moreover",
+        "therefore",
+        "consequently",
+        "additionally",
+        "artificial intelligence",
+        "machine learning",
+        "in conclusion",
+        "significantly"
+
+    ]
+
+    for keyword in ai_keywords:
+
+        if keyword.lower() in text.lower():
+
+            ai_score += 5
+
+    ai_score = min(ai_score, 99)
+
+    if ai_score >= 50:
+
+        label = "AI Generated"
+
+    else:
+
+        label = "Human Written"
+
+    return label, ai_score
 
 # -----------------------------
 # Analyze Route
@@ -98,33 +97,13 @@ def analyze():
                 "error": "Empty text!"
             }), 400
 
-        perplexity = calculate_perplexity(text)
-
-        if perplexity < 40:
-
-            label = "AI Generated"
-
-            confidence = round(
-                min(99, 100 - perplexity),
-                2
-            )
-
-        else:
-
-            label = "Human Written"
-
-            confidence = round(
-                min(99, perplexity / 2),
-                2
-            )
+        label, score = detect_ai_text(text)
 
         return jsonify({
 
             "label": label,
 
-            "score": confidence,
-
-            "perplexity": round(perplexity, 2)
+            "score": score
 
         })
 
